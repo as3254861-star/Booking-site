@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Appointment Booking</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <header class="bg-white shadow-sm sticky top-0 z-10">
+    <div class="max-w-2xl mx-auto px-4 py-4 flex justify-between items-center">
+      <div>
+        <h1 id="biz-name" class="text-xl font-bold text-indigo-600">Luxe Studio</h1>
+        <p id="biz-tagline" class="text-xs text-slate-500">Online Appointment Booking</p>
+      </div>
+      <button id="toggle-admin-btn" class="text-sm font-medium text-slate-700 border border-slate-300 px-3 py-1.5 rounded-lg">
+        Admin Portal
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-2xl mx-auto px-4 py-6">
+
+    <!-- BOOKING FORM -->
+    <section id="booking-view" class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+      <h2 class="text-lg font-semibold mb-4">Book Your Appointment</h2>
+      <form id="booking-form" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Service</label>
+          <select id="service-select" required class="w-full border border-slate-300 rounded-lg p-2.5 bg-white"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-medium mb-1">Date</label>
+            <input type="date" id="booking-date" required class="w-full border border-slate-300 rounded-lg p-2.5" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">Time</label>
+            <input type="time" id="booking-time" required class="w-full border border-slate-300 rounded-lg p-2.5" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Your Name</label>
+          <input type="text" id="customer-name" placeholder="Full Name" required class="w-full border border-slate-300 rounded-lg p-2.5" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Phone / WhatsApp</label>
+          <input type="tel" id="customer-phone" placeholder="+91 98765 43210" required class="w-full border border-slate-300 rounded-lg p-2.5" />
+        </div>
+        <button type="submit" class="w-full bg-indigo-600 text-white font-semibold py-3 rounded-xl">
+          Confirm Appointment
+        </button>
+      </form>
+      <p id="booking-msg" class="mt-4 text-sm text-center font-medium hidden"></p>
+    </section>
+
+    <!-- ADMIN LOGIN -->
+    <section id="admin-login-view" class="hidden bg-white p-5 rounded-2xl shadow-sm border border-slate-200 max-w-md mx-auto">
+      <h2 class="text-lg font-semibold mb-4">Admin Login</h2>
+      <form id="login-form" class="space-y-4">
+        <input type="email" id="admin-email" placeholder="Admin Email" required class="w-full border border-slate-300 rounded-lg p-2.5" />
+        <input type="password" id="admin-password" placeholder="Password" required class="w-full border border-slate-300 rounded-lg p-2.5" />
+        <button type="submit" class="w-full bg-slate-900 text-white font-semibold py-2.5 rounded-xl">Sign In</button>
+      </form>
+      <p id="login-error" class="mt-3 text-sm text-red-600 text-center hidden"></p>
+    </section>
+
+    <!-- ADMIN DASHBOARD -->
+    <section id="admin-dashboard-view" class="hidden space-y-5">
+      <div class="flex justify-between items-center bg-white p-4 rounded-xl border">
+        <h2 class="font-bold">Admin Dashboard</h2>
+        <button id="logout-btn" class="text-sm text-red-600 font-medium">Logout</button>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl border">
+        <h3 class="font-semibold mb-2">Business Info</h3>
+        <form id="settings-form" class="space-y-2">
+          <input type="text" id="set-name" placeholder="Business Name" class="w-full border rounded-lg p-2" />
+          <input type="text" id="set-tagline" placeholder="Tagline" class="w-full border rounded-lg p-2" />
+          <button type="submit" class="w-full bg-indigo-600 text-white py-2 rounded-lg font-medium">Save Info</button>
+        </form>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl border">
+        <h3 class="font-semibold mb-2">Services & Pricing</h3>
+        <form id="add-service-form" class="space-y-2 mb-3">
+          <input type="text" id="srv-name" placeholder="Service Name" required class="w-full border rounded-lg p-2" />
+          <div class="grid grid-cols-2 gap-2">
+            <input type="number" id="srv-price" placeholder="Price" required class="border rounded-lg p-2" />
+            <input type="number" id="srv-duration" placeholder="Mins" value="30" required class="border rounded-lg p-2" />
+          </div>
+          <button type="submit" class="w-full bg-emerald-600 text-white py-2 rounded-lg font-medium">Add Service</button>
+        </form>
+        <ul id="admin-services-list" class="divide-y text-sm"></ul>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl border">
+        <h3 class="font-semibold mb-2">Booked Appointments</h3>
+        <div id="appointments-list" class="space-y-2 text-sm"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const SUPABASE_URL = 'https://vfxgxbxulhkxhmjtdgvb.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_iFOiMK1sz1sMmfYs0cuIrg_nt4Fjl7E';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const bookingView = document.getElementById('booking-view');
+    const loginView = document.getElementById('admin-login-view');
+    const dashboardView = document.getElementById('admin-dashboard-view');
+    const toggleAdminBtn = document.getElementById('toggle-admin-btn');
+
+    async function init() {
+      const { data: settings } = await db.from('settings').select('*').eq('id', 1).maybeSingle();
+      if (settings) {
+        document.getElementById('biz-name').textContent = settings.business_name;
+        document.getElementById('biz-tagline').textContent = settings.tagline;
+        document.getElementById('set-name').value = settings.business_name;
+        document.getElementById('set-tagline').value = settings.tagline;
+      }
+      await loadServices();
+    }
+
+    async function loadServices() {
+      const { data: services } = await db.from('services').select('*').order('name');
+      const select = document.getElementById('service-select');
+      const adminList = document.getElementById('admin-services-list');
+      select.innerHTML = '';
+      adminList.innerHTML = '';
+
+      (services || []).forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.name + ' (Rs.' + s.price + ')';
+        opt.textContent = s.name + ' - Rs.' + s.price + ' (' + s.duration_mins + ' mins)';
+        select.appendChild(opt);
+
+        const li = document.createElement('li');
+        li.className = 'py-2 flex justify-between items-center';
+
+        const label = document.createElement('span');
+        label.textContent = s.name + ' - Rs.' + s.price + ' (' + s.duration_mins + 'm)';
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'text-red-500 text-xs font-medium';
+        delBtn.textContent = 'Delete';
+        delBtn.onclick = () => deleteService(s.id);
+
+        li.appendChild(label);
+        li.appendChild(delBtn);
+        adminList.appendChild(li);
+      });
+    }
+
+    document.getElementById('booking-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('booking-msg');
+      const { error } = await db.from('appointments').insert([{
+        customer_name: document.getElementById('customer-name').value,
+        customer_phone: document.getElementById('customer-phone').value,
+        service: document.getElementById('service-select').value,
+        appointment_date: document.getElementById('booking-date').value,
+        appointment_time: document.getElementById('booking-time').value,
+        status: 'Confirmed'
+      }]);
+
+      msg.classList.remove('hidden');
+      if (error) {
+        msg.className = 'mt-4 text-sm text-center font-medium text-red-600';
+        msg.textContent = 'Error: ' + error.message;
+      } else {
+        msg.className = 'mt-4 text-sm text-center font-medium text-emerald-600';
+        msg.textContent = 'Appointment confirmed!';
+        e.target.reset();
+      }
+    });
+
+    toggleAdminBtn.addEventListener('click', async () => {
+      if (!bookingView.classList.contains('hidden')) {
+        bookingView.classList.add('hidden');
+        toggleAdminBtn.textContent = 'Back';
+        const { data: { session } } = await db.auth.getSession();
+        session ? showDashboard() : loginView.classList.remove('hidden');
+      } else {
+        loginView.classList.add('hidden');
+        dashboardView.classList.add('hidden');
+        bookingView.classList.remove('hidden');
+        toggleAdminBtn.textContent = 'Admin Portal';
+      }
+    });
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const { error } = await db.auth.signInWithPassword({
+        email: document.getElementById('admin-email').value,
+        password: document.getElementById('admin-password').value
+      });
+      const errEl = document.getElementById('login-error');
+      if (error) {
+        errEl.textContent = error.message;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.classList.add('hidden');
+        loginView.classList.add('hidden');
+        showDashboard();
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      await db.auth.signOut();
+      dashboardView.classList.add('hidden');
+      bookingView.classList.remove('hidden');
+      toggleAdminBtn.textContent = 'Admin Portal';
+    });
+
+    async function showDashboard() {
+      dashboardView.classList.remove('hidden');
+      await loadServices();
+      await loadAppointments();
+    }
+
+    async function loadAppointments() {
+      const { data } = await db.from('appointments').select('*').order('created_at', { ascending: false });
+      const list = document.getElementById('appointments-list');
+      list.innerHTML = '';
+
+      if (!data || !data.length) {
+        list.textContent = 'No bookings yet.';
+        return;
+      }
+
+      data.forEach(a => {
+        const div = document.createElement('div');
+        div.className = 'p-3 border rounded-xl flex justify-between items-center';
+
+        const info = document.createElement('div');
+        const title = document.createElement('p');
+        title.className = 'font-semibold';
+        title.textContent = a.customer_name + ' (' + a.customer_phone + ')';
+
+        const sub = document.createElement('p');
+        sub.className = 'text-xs text-slate-500';
+        sub.textContent = (a.service || '') + ' | ' + (a.appointment_date || '') + ' ' + (a.appointment_time || '');
+
+        info.appendChild(title);
+        info.appendChild(sub);
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.className = 'text-red-600 text-xs font-medium';
+        cancelBtn.textContent = 'Cancel';
+        cancelBtn.onclick = () => deleteAppointment(a.id);
+
+        div.appendChild(info);
+        div.appendChild(cancelBtn);
+        list.appendChild(div);
+      });
+    }
+
+    document.getElementById('settings-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await db.from('settings').update({
+        business_name: document.getElementById('set-name').value,
+        tagline: document.getElementById('set-tagline').value
+      }).eq('id', 1);
+      alert('Saved!');
+      init();
+    });
+
+    document.getElementById('add-service-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await db.from('services').insert([{
+        name: document.getElementById('srv-name').value,
+        price: Number(document.getElementById('srv-price').value),
+        duration_mins: Number(document.getElementById('srv-duration').value)
+      }]);
+      e.target.reset();
+      loadServices();
+    });
+
+    async function deleteService(id) {
+      await db.from('services').delete().eq('id', id);
+      loadServices();
+    }
+
+    async function deleteAppointment(id) {
+      await db.from('appointments').delete().eq('id', id);
+      loadAppointments();
+    }
+
+    init();
+  </script>
+</body>
+</html>
